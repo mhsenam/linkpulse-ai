@@ -1,0 +1,356 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-obsidian: #07070a;
+    --card-carbon: rgba(18, 18, 24, 0.72);
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --accent-azure: #0a66c2;
+    --accent-sky: #38bdf8;
+    --accent-emerald: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-crimson: #f43f5e;
+    --surface-elevated: #0b0d14;
+    --surface-well: rgba(0, 0, 0, 0.32);
+    --ring-track: rgba(255, 255, 255, 0.08);
+    --chart-grid: rgba(255, 255, 255, 0.14);
+    --chart-tick: #94a3b8;
+    --tooltip-bg: #0d111a;
+    --select-bg: #0d111a;
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --viewport-bg: #0d111a;
+    --media-bg: rgba(0, 0, 0, 0.4);
+    --track-bg: rgba(255, 255, 255, 0.09);
+  }
+
+  html[data-font-scale="sm"] {
+    font-size: 14px;
+  }
+  html[data-font-scale="md"] {
+    font-size: 16px;
+  }
+  html[data-font-scale="lg"] {
+    font-size: 18px;
+  }
+  html[data-font-scale="xl"] {
+    font-size: 20px;
+  }
+
+  * {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', 'Vazirmatn', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    background-color: #07070a;
+    color: #f4f4f8;
+    background-image:
+      radial-gradient(ellipse 65% 50% at 10% 5%, rgba(10, 102, 194, 0.22), transparent 55%),
+      radial-gradient(ellipse 55% 45% at 88% 10%, rgba(56, 189, 248, 0.14), transparent 52%),
+      radial-gradient(ellipse 65% 45% at 50% 100%, rgba(16, 185, 129, 0.10), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  select,
+  select option {
+    background-color: var(--select-bg);
+    color: inherit;
+  }
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.rtl-content {
+  direction: rtl;
+  text-align: right;
+  font-family: 'Vazirmatn', 'Plus Jakarta Sans', Tahoma, sans-serif;
+  line-height: 1.85;
+}
+
+.ltr-content {
+  direction: ltr;
+  text-align: left;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  line-height: 1.65;
+}
+
+.donut-inner {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.avatar-well {
+  background-color: var(--surface-elevated);
+  border: 2px solid var(--bg-obsidian);
+}
+
+.browser-viewport-surface {
+  background-color: var(--viewport-bg);
+  border: 1px solid var(--border-subtle);
+}
+
+.media-frame {
+  background-color: var(--media-bg);
+  border: 1px solid var(--border-subtle);
+}
+
+.progress-track {
+  background-color: var(--track-bg);
+}
+
+/* ==================== 2027 SPATIAL GLASS SYSTEM ==================== */
+.glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(18, 18, 24, 0.72) 48%,
+    rgba(12, 13, 19, 0.78) 100%
+  );
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 14px 40px -14px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(56, 189, 248, 0.22);
+}
+
+.glass-panel {
+  background: linear-gradient(
+    160deg,
+    rgba(24, 26, 36, 0.88) 0%,
+    rgba(10, 11, 16, 0.94) 100%
+  );
+  backdrop-filter: blur(42px) saturate(195%);
+  -webkit-backdrop-filter: blur(42px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 24px 64px -16px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.titlebar-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(18, 20, 29, 0.82) 0%,
+    rgba(10, 11, 16, 0.74) 100%
+  );
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ==================== LIGHT THEME WITH HIGH CONTRAST & EXACT SELECTORS ==================== */
+html[data-theme="light"] {
+  --bg-obsidian: #eef3f9;
+  --surface-elevated: #ffffff;
+  --surface-well: rgba(15, 23, 42, 0.055);
+  --ring-track: rgba(15, 23, 42, 0.09);
+  --chart-grid: rgba(15, 23, 42, 0.15);
+  --chart-tick: #475569;
+  --tooltip-bg: #ffffff;
+  --select-bg: #ffffff;
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --viewport-bg: #f1f5f9;
+  --media-bg: #e8eef6;
+  --track-bg: rgba(15, 23, 42, 0.11);
+}
+
+html[data-theme="light"] body {
+  background-color: #eef3f9;
+  color: #0f172a;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 10% 5%, rgba(10, 102, 194, 0.11), transparent 55%),
+    radial-gradient(ellipse 55% 45% at 88% 10%, rgba(56, 189, 248, 0.12), transparent 52%),
+    radial-gradient(ellipse 65% 45% at 50% 100%, rgba(16, 185, 129, 0.08), transparent 55%);
+}
+
+html[data-theme="light"] * {
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .titlebar-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(244, 248, 253, 0.82) 100%
+  );
+  box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(246, 249, 254, 0.82) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 30px -14px rgba(15, 23, 42, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="light"] .glass-card:hover {
+  border-color: rgba(10, 102, 194, 0.24);
+}
+
+html[data-theme="light"] .glass-panel {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(241, 246, 252, 0.95) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 24px 56px -16px rgba(15, 23, 42, 0.22);
+}
+
+html[data-theme="light"] .donut-inner {
+  background-color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .avatar-well {
+  background-color: #f1f5f9;
+  border: 2px solid #ffffff;
+}
+
+/* Base text colors in Light mode */
+html[data-theme="light"] .text-white,
+html[data-theme="light"] .text-zinc-100,
+html[data-theme="light"] .light-strong {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .text-zinc-200 { color: #1e293b; }
+html[data-theme="light"] .text-zinc-300 { color: #334155; }
+html[data-theme="light"] .text-zinc-400 { color: #475569; }
+html[data-theme="light"] .text-zinc-500 { color: #64748b; }
+html[data-theme="light"] .text-zinc-600 { color: #64748b; }
+
+/* Vivid, WCAG-accessible accent colors for icons, spinners, badges & text on Light surfaces */
+html[data-theme="light"] .text-\[\#38BDF8\] { color: #0284c7; }
+html[data-theme="light"] .text-\[\#10B981\] { color: #059669; }
+html[data-theme="light"] .text-\[\#F59E0B\],
+html[data-theme="light"] .text-amber-400 { color: #b45309; }
+html[data-theme="light"] .text-\[\#F43F5E\] { color: #e11d48; }
+
+/* Exact hover text override (avoids invisible hover:text-white on light backgrounds) */
+html[data-theme="light"] .hover\:text-white:hover {
+  color: #0f172a;
+}
+html[data-theme="light"] .hover\:text-zinc-200:hover {
+  color: #0f172a;
+}
+
+/* Exact solid accent surface overrides — NEVER substring match hover:bg-[#...]! */
+html[data-theme="light"] .keep-white,
+html[data-theme="light"] .bg-\[\#0A66C2\],
+html[data-theme="light"] .bg-\[\#38BDF8\],
+html[data-theme="light"] .bg-\[\#10B981\],
+html[data-theme="light"] .bg-\[\#F43F5E\],
+html[data-theme="light"] .bg-\[\#F59E0B\],
+html[data-theme="light"] .hover\:bg-\[\#F43F5E\]:hover {
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .keep-white *,
+html[data-theme="light"] .bg-\[\#0A66C2\] *,
+html[data-theme="light"] .bg-\[\#38BDF8\] *,
+html[data-theme="light"] .bg-\[\#10B981\] *,
+html[data-theme="light"] .bg-\[\#F43F5E\] *,
+html[data-theme="light"] .bg-\[\#F59E0B\] *,
+html[data-theme="light"] .hover\:bg-\[\#F43F5E\]:hover * {
+  color: #ffffff !important;
+}
+
+/* Exact resting translucent white backgrounds -> soft slate tint (no hover bleed!) */
+html[data-theme="light"] .bg-white\/\[0\.03\],
+html[data-theme="light"] .bg-white\/\[0\.04\],
+html[data-theme="light"] .bg-white\/\[0\.06\],
+html[data-theme="light"] .bg-white\/\[0\.07\],
+html[data-theme="light"] .bg-white\/\[0\.08\] {
+  background-color: rgba(15, 23, 42, 0.055);
+}
+
+/* Exact hover translucent white backgrounds */
+html[data-theme="light"] .hover\:bg-white\/\[0\.05\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.06\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.08\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.09\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.12\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.14\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.15\]:hover {
+  background-color: rgba(15, 23, 42, 0.11);
+}
+
+/* Borders on Light mode */
+html[data-theme="light"] .border-white\/\[0\.06\],
+html[data-theme="light"] .border-white\/\[0\.07\],
+html[data-theme="light"] .border-white\/\[0\.08\],
+html[data-theme="light"] .border-white\/10,
+html[data-theme="light"] .border-white\/12,
+html[data-theme="light"] .border-white\/15,
+html[data-theme="light"] .border-white\/25 {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+/* Form inputs & code wells — exclude .fixed modal backdrops and .scrim-dark photo overlays! */
+html[data-theme="light"] .bg-black\/25,
+html[data-theme="light"] .bg-black\/30,
+html[data-theme="light"] .bg-black\/35,
+html[data-theme="light"] .bg-black\/40:not(.fixed):not(.scrim-dark),
+html[data-theme="light"] .bg-black\/45 {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* Keep modal backdrops nicely dimmed in Light mode */
+html[data-theme="light"] .fixed.bg-black\/55,
+html[data-theme="light"] .fixed.bg-black\/60,
+html[data-theme="light"] .fixed.bg-black\/75 {
+  background-color: rgba(15, 23, 42, 0.42);
+}
+
+html[data-theme="light"] .placeholder-zinc-500::placeholder {
+  color: #64748b;
+}
+
+html[data-theme="light"] select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .markdown-preview code {
+  background-color: rgba(10, 102, 194, 0.11);
+  color: #0a4d94;
+}
+
+html[data-theme="light"] .markdown-preview table {
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme="light"] .markdown-preview th {
+  background-color: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .markdown-preview td {
+  color: #1e293b;
+}
+
+.app-drag { -webkit-app-region: drag; }
+.app-no-drag { -webkit-app-region: no-drag; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
