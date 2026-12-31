@@ -589,14 +589,31 @@ export class AiProviderService {
       let conversationId: string | undefined;
 
       if (status.provider === 'antigravity_cli' && status.binaryPath) {
-        const res = await this.invokeAgyCliWithMeta({
-          agyPath: status.binaryPath,
-          taskType: 'chat',
-          prompt: options.prompt,
-          screenshots: [],
-          conversationId: options.conversationId,
-          effort: options.effort || 'low',
-        });
+        let res: { text: string; conversationId?: string };
+        try {
+          res = await this.invokeAgyCliWithMeta({
+            agyPath: status.binaryPath,
+            taskType: 'chat',
+            prompt: options.prompt,
+            screenshots: [],
+            conversationId: options.conversationId,
+            effort: options.effort || 'low',
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (/conflicts with --effort|invalid model selection/i.test(msg)) {
+            res = await this.invokeAgyCliWithMeta({
+              agyPath: status.binaryPath,
+              taskType: 'chat',
+              prompt: options.prompt,
+              screenshots: [],
+              conversationId: options.conversationId,
+              effort: undefined,
+            });
+          } else {
+            throw err;
+          }
+        }
         answer = res.text;
         conversationId = res.conversationId;
       } else if (status.provider === 'claude_cli' && status.binaryPath) {
@@ -687,7 +704,15 @@ export class AiProviderService {
     if (opts.conversationId) {
       args.push('--conversation', opts.conversationId);
     }
-    if (opts.effort) {
+
+    const modelOverride = this.getCleanModelOverride();
+    // Avoid agy CLI conflict: models whose ID already encodes an effort tier
+    // (e.g. "gemini-4-neon-medium", "gemini-4-neon-high", "Gemini Neon (Low)")
+    // reject an explicit --effort flag.
+    const modelEncodesEffort = Boolean(
+      modelOverride && /[-_ (](low|medium|high|xhigh|minimal)\b/i.test(modelOverride)
+    );
+    if (opts.effort && !modelEncodesEffort) {
       args.push('--effort', opts.effort);
     }
 
@@ -711,7 +736,6 @@ export class AiProviderService {
       args.push('--output-format', 'stream-json');
     }
 
-    const modelOverride = this.getCleanModelOverride();
     if (modelOverride) {
       args.push('--model', modelOverride);
     }
@@ -733,6 +757,7 @@ export class AiProviderService {
       let rawStdout = '';
       let stderr = '';
       let finalResultPayload: string | null = null;
+      let cliErrorMessage: string | null = null;
       let activeResponseStep = -1;
       let accumulatedResponse = '';
       let lastStreamEmitTs = 0;
@@ -753,6 +778,8 @@ export class AiProviderService {
         try {
           const ev = JSON.parse(trimmed) as {
             event?: string;
+            status?: string;
+            error?: string;
             conversation_id?: string;
             step_update?: {
               step_index?: number;
@@ -763,6 +790,8 @@ export class AiProviderService {
               text_delta?: string;
             };
             result?: {
+              status?: string;
+              error?: string;
               conversation_id?: string;
               response?: string;
               structured_output?: unknown;
@@ -770,6 +799,16 @@ export class AiProviderService {
           };
 
           if (ev.conversation_id) detectedConvId = ev.conversation_id;
+          if (ev.status === 'ERROR' && typeof ev.error === 'string' && ev.error.trim()) {
+            cliErrorMessage = ev.error.trim();
+          }
+          if (
+            ev.result?.status === 'ERROR' &&
+            typeof ev.result.error === 'string' &&
+            ev.result.error.trim()
+          ) {
+            cliErrorMessage = ev.result.error.trim();
+          }
 
           if (ev.event === 'init') {
             this.emitStream({
@@ -857,6 +896,9 @@ export class AiProviderService {
         }
         if (accumulatedResponse.trim()) {
           return resolve({ text: accumulatedResponse.trim(), conversationId: detectedConvId });
+        }
+        if (cliErrorMessage) {
+          return reject(new Error(`خطای Antigravity CLI: ${cliErrorMessage}`));
         }
         if (code !== 0 && !rawStdout.trim()) {
           return reject(
