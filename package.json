@@ -1,6 +1,6 @@
 {
   "name": "linkpulse-ai",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "LinkPulse AI — AI-Powered LinkedIn Profile Auditor, Recruiter Credibility Checker, and Content Strategist",
   "main": "dist-electron/main/index.js",
   "author": "LinkPulse AI",

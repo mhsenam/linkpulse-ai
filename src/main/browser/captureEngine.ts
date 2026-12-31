@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeImage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LinkedInBrowserManager, LINKEDIN_ME_URL } from './linkedinBrowser';
@@ -207,15 +207,21 @@ export class CaptureEngine {
     let avatarPath: string | null = null;
     let bannerPath: string | null = null;
 
-    const rects = await this.safeEval<{
-      avatar: { x: number; y: number; width: number; height: number } | null;
-      banner: { x: number; y: number; width: number; height: number } | null;
+    // 3-Tier detection works on BOTH 2026 LinkedIn SDUI and legacy DOM classes:
+    // 1. Matches LinkedIn CDN URLs (profile-displayphoto / profile-displaybackgroundimage)
+    // 2. Falls back to legacy CSS selectors
+    // 3. Falls back to hero geometry (square avatar & wide banner in top 550px of <main>)
+    const detected = await this.safeEval<{
+      avatarUrl: string | null;
+      bannerUrl: string | null;
+      avatarRect: { x: number; y: number; width: number; height: number } | null;
+      bannerRect: { x: number; y: number; width: number; height: number } | null;
     }>(
       `(() => {
         const toRect = (el) => {
           if (!el) return null;
           const r = el.getBoundingClientRect();
-          if (r.width < 30 || r.height < 30 || r.bottom < 0) return null;
+          if (r.width < 30 || r.height < 30 || r.bottom < 0 || r.top > window.innerHeight) return null;
           return {
             x: Math.max(0, Math.round(r.left)),
             y: Math.max(0, Math.round(r.top)),
@@ -223,43 +229,231 @@ export class CaptureEngine {
             height: Math.max(40, Math.round(Math.min(r.height, window.innerHeight - r.top))),
           };
         };
-        const avatarEl = document.querySelector(
-          'img.pv-top-card-profile-picture__image--show, .pv-top-card-profile-picture__image, button.pv-top-card-profile-picture img, .pv-top-card__photo-wrapper img'
-        );
-        const bannerEl = document.querySelector(
-          'img.profile-background-image__image, .profile-background-image, .pv-top-card-background-image img'
-        );
-        return { avatar: toRect(avatarEl), banner: toRect(bannerEl) };
+
+        const mainRoot = document.querySelector('main') || document.body;
+        const imgs = Array.from(mainRoot.querySelectorAll('img')).filter((img) => {
+          const r = img.getBoundingClientRect();
+          return r.width >= 40 && r.height >= 40 && r.top >= -20 && r.top <= 620;
+        });
+
+        // 1. Profile Photo detection
+        let avatarEl =
+          imgs.find((img) => /profile-displayphoto/i.test(img.currentSrc || img.src || '')) ||
+          document.querySelector(
+            'img.pv-top-card-profile-picture__image--show, .pv-top-card-profile-picture__image, button.pv-top-card-profile-picture img, .pv-top-card__photo-wrapper img'
+          ) ||
+          imgs.find((img) => {
+            const r = img.getBoundingClientRect();
+            return r.width >= 85 && r.width <= 260 && Math.abs(r.width - r.height) <= 28;
+          }) ||
+          null;
+
+        // 2. Banner / Cover Image detection
+        let bannerEl =
+          imgs.find((img) => /profile-displaybackgroundimage/i.test(img.currentSrc || img.src || '')) ||
+          document.querySelector(
+            'img.profile-background-image__image, .profile-background-image img, .pv-top-card-background-image img'
+          ) ||
+          imgs.find((img) => {
+            const r = img.getBoundingClientRect();
+            return r.width >= 380 && r.height >= 75 && r.width / Math.max(1, r.height) >= 2.2;
+          }) ||
+          null;
+
+        let bannerUrl = bannerEl ? (bannerEl.currentSrc || bannerEl.src || null) : null;
+        if (!bannerUrl) {
+          // Check CSS background-image on top card hero elements
+          const bgEls = Array.from(mainRoot.querySelectorAll('div, section')).slice(0, 60);
+          for (const el of bgEls) {
+            const r = el.getBoundingClientRect();
+            if (r.width >= 380 && r.height >= 75 && r.top <= 420 && r.width / Math.max(1, r.height) >= 2.2) {
+              const bg = getComputedStyle(el).backgroundImage || '';
+              const m = bg.match(/url\\(["']?(https?:\\/\\/[^"')]+)["']?\\)/i);
+              if (m?.[1] && !m[1].includes('data:image')) {
+                bannerUrl = m[1];
+                if (!bannerEl) bannerEl = el;
+                break;
+              }
+            }
+          }
+        }
+
+        const avatarUrl = avatarEl ? (avatarEl.currentSrc || avatarEl.src || null) : null;
+        return {
+          avatarUrl: avatarUrl && avatarUrl.startsWith('http') ? avatarUrl : null,
+          bannerUrl: bannerUrl && bannerUrl.startsWith('http') ? bannerUrl : null,
+          avatarRect: toRect(avatarEl),
+          bannerRect: toRect(bannerEl),
+        };
       })()`,
-      { avatar: null, banner: null },
-      5000
+      { avatarUrl: null, bannerUrl: null, avatarRect: null, bannerRect: null },
+      6000
     );
 
-    if (rects.avatar) {
-      try {
-        const img = await withTimeout(wc.capturePage(rects.avatar), 5000, null);
-        if (img && !img.isEmpty()) {
-          avatarPath = path.join(captureDir, 'crop_avatar.png');
-          fs.writeFileSync(avatarPath, img.toPNG());
-        }
-      } catch {
-        // non-fatal
-      }
-    }
+    const ses = this.browser.getSession();
 
-    if (rects.banner) {
-      try {
-        const img = await withTimeout(wc.capturePage(rects.banner), 5000, null);
-        if (img && !img.isEmpty()) {
-          bannerPath = path.join(captureDir, 'crop_banner.png');
-          fs.writeFileSync(bannerPath, img.toPNG());
+    const saveImageFromUrlOrRect = async (
+      imgUrl: string | null,
+      rect: { x: number; y: number; width: number; height: number } | null,
+      outPath: string
+    ): Promise<string | null> => {
+      if (imgUrl) {
+        try {
+          const resp = await withTimeout(ses.fetch(imgUrl, { credentials: 'include' }), 7000, null);
+          if (resp && resp.ok) {
+            const arrBuf = await resp.arrayBuffer();
+            const buf = Buffer.from(arrBuf);
+            const nImg = nativeImage.createFromBuffer(buf);
+            if (!nImg.isEmpty()) {
+              fs.writeFileSync(outPath, nImg.toPNG());
+              return outPath;
+            }
+          }
+        } catch {
+          // Fall back to viewport rect crop
         }
-      } catch {
-        // non-fatal
       }
-    }
+      if (rect) {
+        try {
+          const img = await withTimeout(wc.capturePage(rect), 5000, null);
+          if (img && !img.isEmpty()) {
+            fs.writeFileSync(outPath, img.toPNG());
+            return outPath;
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+      return null;
+    };
+
+    avatarPath = await saveImageFromUrlOrRect(
+      detected.avatarUrl,
+      detected.avatarRect,
+      path.join(captureDir, 'crop_avatar.png')
+    );
+    bannerPath = await saveImageFromUrlOrRect(
+      detected.bannerUrl,
+      detected.bannerRect,
+      path.join(captureDir, 'crop_banner.png')
+    );
 
     return { avatarPath, bannerPath };
+  }
+
+  /**
+   * Smoothly scrolls the page from top to bottom so lazy-loaded LinkedIn items
+   * (experiences, skills, posts, images) render completely, expanding "see more"
+   * controls along the way, then returns smoothly to top for a clean full-page capture.
+   */
+  private async scrollFullPageAndExpand(maxSteps = 10, expandSeeMore = true): Promise<void> {
+    await this.safeEval<void>(`window.scrollTo({ top: 0, behavior: 'instant' })`, undefined, 2500);
+    await sleep(300);
+
+    for (let step = 0; step < maxSteps; step++) {
+      if (this.cancelRequested) break;
+
+      if (expandSeeMore) {
+        await this.safeEval<void>(
+          `(() => {
+            const btns = Array.from(document.querySelectorAll('button.inline-show-more-text__button, button[aria-expanded="false"]'));
+            btns.slice(0, 8).forEach((b) => {
+              const t = (b.textContent || '').toLowerCase();
+              if (t.includes('see more') || t.includes('…more') || t.includes('بیشتر')) {
+                try { b.click(); } catch {}
+              }
+            });
+          })()`,
+          undefined,
+          3000
+        );
+      }
+
+      const scrollState = await this.safeEval<{ atBottom: boolean; stepPx: number }>(
+        `(() => {
+          const vh = window.innerHeight || 800;
+          const total = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+          const cur = window.scrollY;
+          if (cur + vh >= total - 30) return { atBottom: true, stepPx: 0 };
+          const delta = Math.round(vh * 0.78);
+          window.scrollBy({ top: delta, behavior: 'smooth' });
+          return { atBottom: false, stepPx: delta };
+        })()`,
+        { atBottom: true, stepPx: 0 },
+        3000
+      );
+
+      if (scrollState.atBottom) break;
+      await sleep(randomBetween(650, 1100));
+    }
+
+    // Scroll back to top so sticky/fixed LinkedIn header renders once at top of full-page PNG
+    await this.safeEval<void>(`window.scrollTo({ top: 0, behavior: 'instant' })`, undefined, 2500);
+    await sleep(450);
+  }
+
+  /**
+   * Captures either the full scrollable page height via Chromium DevTools Protocol
+   * (`Page.captureScreenshot` with `captureBeyondViewport: true`) or the visible viewport.
+   */
+  private async capturePagePng(fullPage: boolean): Promise<Buffer | null> {
+    const wc = this.browser.getWebContents();
+    if (!wc) return null;
+
+    if (fullPage) {
+      const dims = await this.safeEval<{ width: number; height: number }>(
+        `(() => ({
+          width: Math.max(800, Math.min(2000, document.documentElement.clientWidth || window.innerWidth || 1280)),
+          height: Math.max(600, Math.min(12000, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)))
+        }))()`,
+        { width: 1280, height: 1800 },
+        3500
+      );
+
+      let attachedHere = false;
+      try {
+        if (!wc.debugger.isAttached()) {
+          wc.debugger.attach('1.3');
+          attachedHere = true;
+        }
+        const res = (await withTimeout(
+          wc.debugger.sendCommand('Page.captureScreenshot', {
+            format: 'png',
+            fromSurface: true,
+            captureBeyondViewport: true,
+            clip: {
+              x: 0,
+              y: 0,
+              width: dims.width,
+              height: dims.height,
+              scale: 1,
+            },
+          }),
+          14_000,
+          null
+        )) as { data?: string } | null;
+
+        if (res?.data) {
+          return Buffer.from(res.data, 'base64');
+        }
+      } catch {
+        // Fall back to viewport capturePage below
+      } finally {
+        if (attachedHere && wc.debugger.isAttached()) {
+          try {
+            wc.debugger.detach();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    const nativeImg = await withTimeout(wc.capturePage(), 7000, null);
+    if (nativeImg && !nativeImg.isEmpty()) {
+      return nativeImg.toPNG();
+    }
+    return null;
   }
 
   private async extractSectionDom(sectionType: SectionType): Promise<{
@@ -542,73 +736,24 @@ export class CaptureEngine {
           return { ...run, status: 'cancelled', extractedDom: aggregatedDom, screenshots };
         }
 
-        if (step.scrollBeforeCapture) {
-          this.emitProgress({
-            runId: run.id,
-            stage: 'scrolling',
-            stepIndex: i + 1,
-            totalSteps: AUTO_SCAN_STEPS.length,
-            sectionType: step.sectionType,
-            label: 'اسکرول نرم به بخش About و Featured...',
-          });
-          await this.safeEval<void>(
-            `(() => {
-              const sec = Array.from(document.querySelectorAll('section')).find((s) =>
-                /\\bAbout\\b|درباره/i.test((s.querySelector('h2')?.textContent || ''))
-              );
-              if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              else window.scrollTo({ top: 580, behavior: 'smooth' });
-            })()`,
-            undefined,
-            3000
-          );
-          await sleep(1100);
-        }
-
-        if (step.expandSeeMore) {
-          await this.safeEval<void>(
-            `(() => {
-              const btns = Array.from(document.querySelectorAll('button.inline-show-more-text__button, button[aria-expanded="false"]'));
-              btns.slice(0, 8).forEach((b) => {
-                const t = (b.textContent || '').toLowerCase();
-                if (t.includes('see more') || t.includes('…more') || t.includes('بیشتر')) {
-                  try { b.click(); } catch {}
-                }
-              });
-            })()`,
-            undefined,
-            3500
-          );
-          await sleep(600);
-        }
-
-        if (step.scrollPosts) {
-          this.emitProgress({
-            runId: run.id,
-            stage: 'scrolling',
-            stepIndex: i + 1,
-            totalSteps: AUTO_SCAN_STEPS.length,
-            sectionType: step.sectionType,
-            label: 'اسکرول نرم برای لود ۵ تا ۱۰ پست اخیر...',
-          });
-          for (let s = 0; s < 3; s++) {
-            if (this.cancelRequested) break;
-            const scrollDelta = randomBetween(620, 940);
-            await this.safeEval<void>(
-              `window.scrollBy({ top: ${scrollDelta}, behavior: 'smooth' })`,
-              undefined,
-              2500
-            );
-            await sleep(randomBetween(1000, 1700));
-          }
-          await this.safeEval<void>(`window.scrollTo({ top: 0, behavior: 'smooth' })`, undefined, 2500);
-          await sleep(500);
-        }
-
         if (step.cropHeroAssets) {
           const cropped = await this.cropHeroThumbnails(captureDir);
           avatarPath = cropped.avatarPath;
           bannerPath = cropped.bannerPath;
+        }
+
+        const isFullPageStep = step.sectionType !== 'top_fold';
+        if (isFullPageStep) {
+          this.emitProgress({
+            runId: run.id,
+            stage: 'scrolling',
+            stepIndex: i + 1,
+            totalSteps: AUTO_SCAN_STEPS.length,
+            sectionType: step.sectionType,
+            label: `اسکرول تا انتهای صفحه ${step.label} برای ثبت کامل...`,
+          });
+          const maxSteps = step.scrollPosts ? 5 : 9;
+          await this.scrollFullPageAndExpand(maxSteps, Boolean(step.expandSeeMore || step.sectionType === 'experience'));
         }
 
         this.emitProgress({
@@ -617,14 +762,14 @@ export class CaptureEngine {
           stepIndex: i + 1,
           totalSteps: AUTO_SCAN_STEPS.length,
           sectionType: step.sectionType,
-          label: `ثبت اسکرین‌شات باکیفیت از ${step.label}...`,
+          label: `ثبت اسکرین‌شات ${isFullPageStep ? 'تمام‌صفحه' : 'نمای بالا'} از ${step.label}...`,
         });
 
-        const nativeImg = await withTimeout(wc.capturePage(), 7000, null);
+        const pngBuf = await this.capturePagePng(isFullPageStep);
         const fileName = `${String(i + 1).padStart(2, '0')}_${step.sectionType}.png`;
         const filePath = path.join(captureDir, fileName);
-        if (nativeImg && !nativeImg.isEmpty()) {
-          fs.writeFileSync(filePath, nativeImg.toPNG());
+        if (pngBuf && pngBuf.length > 0) {
+          fs.writeFileSync(filePath, pngBuf);
         }
 
         this.emitProgress({
@@ -726,9 +871,13 @@ export class CaptureEngine {
     const targetRun = existingRun ?? dbRepo.createCaptureRun(profile.id, 'manual_snap');
     const captureDir = getCapturesDir(targetRun.id);
 
-    const nativeImg = await wc.capturePage();
     const filePath = path.join(captureDir, `manual_snap_${Date.now()}.png`);
-    fs.writeFileSync(filePath, nativeImg.toPNG());
+    // Scroll down to load entire page, then capture full-page screenshot
+    await this.scrollFullPageAndExpand(7, true);
+    const pngBuf = await this.capturePagePng(true);
+    if (pngBuf && pngBuf.length > 0) {
+      fs.writeFileSync(filePath, pngBuf);
+    }
 
     const domRes = await this.extractSectionDom('manual_snap');
     const screenshot = dbRepo.addScreenshot({

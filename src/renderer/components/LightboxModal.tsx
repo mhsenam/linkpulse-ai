@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, Loader2, Sparkles } from 'lucide-react';
+import { X, Send, Loader2, Sparkles, Maximize2, Minimize2 } from 'lucide-react';
 import type { CapturedScreenshotRecord } from '@shared/types';
 import { useLocalImage } from '../lib/imageCache';
 import { SECTION_LABELS } from '../lib/format';
@@ -18,6 +18,7 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({ shot, onClose }) =
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
+  const [fitMode, setFitMode] = useState<'scroll' | 'fit'>('scroll');
 
   if (!shot) return null;
 
@@ -66,21 +67,48 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({ shot, onClose }) =
               {shot.pageUrl}
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setFitMode((m) => (m === 'scroll' ? 'fit' : 'scroll'))}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-zinc-300 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] cursor-pointer"
+              title={fitMode === 'scroll' ? 'Fit entire screenshot to screen' : 'Full width vertical scroll'}
+            >
+              {fitMode === 'scroll' ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Fit Screen</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Full Scroll</span>
+                </>
+              )}
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 min-h-0">
-          <div className="lg:col-span-2 media-frame p-4 flex items-center justify-center overflow-auto">
+          <div
+            className={`lg:col-span-2 media-frame p-4 overflow-auto flex justify-center ${
+              fitMode === 'scroll' ? 'items-start' : 'items-center'
+            }`}
+          >
             {src ? (
               <img
                 src={src}
                 alt={shot.sectionType}
-                className="max-w-full max-h-full rounded-xl border border-white/10 shadow-2xl object-contain"
+                className={
+                  fitMode === 'scroll'
+                    ? 'w-full h-auto rounded-xl border border-white/10 shadow-2xl'
+                    : 'max-w-full max-h-full rounded-xl border border-white/10 shadow-2xl object-contain'
+                }
               />
             ) : (
               <div className="text-zinc-500 text-xs">Loading screenshot...</div>
